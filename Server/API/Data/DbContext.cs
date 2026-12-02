@@ -9,4 +9,26 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<PublishedPageEntity> PublishedPages { get; set; }
     public DbSet<UserEntity> Users { get; set; }
     public DbSet<RoleEntity> Roles { get; set; }
+    public DbSet<ImageOriginalEntity> ImageOriginals { get; set; }
+    public DbSet<ImageVariantEntity> ImageVariants { get; set; }
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<ImageOriginalEntity>()
+            .Property(image => image.Format)
+            .HasConversion<string>()
+            .HasMaxLength(16);
+        modelBuilder.Entity<ImageVariantEntity>()
+            .Property(variant => variant.Type)
+            .HasConversion<string>()
+            .HasMaxLength(32);
+        modelBuilder.Entity<ImageVariantEntity>()
+            .Property(variant => variant.Format)
+            .HasConversion<string>()
+            .HasMaxLength(16);
+        modelBuilder.Entity<ImageVariantEntity>()
+            .Property(variant => variant.Purpose)
+            .HasConversion<string>()
+            .HasMaxLength(32);
+    }
 }
