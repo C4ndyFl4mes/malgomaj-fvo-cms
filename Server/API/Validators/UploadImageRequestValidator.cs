@@ -7,12 +7,26 @@ namespace Server.API.Validators;
 
 public class UploadImageRequestValidator : Validator<UploadImageRequest>
 {
-    public UploadImageRequestValidator()
+    private readonly string _uploadDirectory;
+
+    public UploadImageRequestValidator(IWebHostEnvironment environment)
     {
+        _uploadDirectory = Path.GetFullPath(Path.Combine(environment.WebRootPath, "images", "temp"));
+
+        RuleFor(x => x.ImageId)
+            .Must(IsValidImageId)
+            .WithMessage("ImageId måste vara ett giltigt GUID eller null.");
+
+        RuleFor(x => x.FileName)
+            .NotNull().WithMessage("Filnamn måste anges.")
+            .NotEmpty().WithMessage("Filnamn måste anges.")
+            .Must(fileName => fileName.Length <= 128).WithMessage("Filnamnet får inte vara längre än 128 tecken.");
+
         RuleFor(x => x.PresetsToGenerate)
             .Cascade(CascadeMode.Stop)
             .NotNull().WithMessage("Minst en bildmall måste anges.")
-            .NotEmpty().WithMessage("Minst en bildmall måste anges.");
+            .Must(IconMustBeRequestedAlone)
+            .WithMessage("Ikon kan inte kombineras med andra bildmallar.");
         
         RuleFor(x => x.Alt)
             .NotNull().WithMessage("Alt-texten måste anges.")
@@ -20,46 +34,69 @@ public class UploadImageRequestValidator : Validator<UploadImageRequest>
             .MaximumLength(200).WithMessage("Alt-texten får inte överskrida 200 tecken.");
 
         RuleFor(x => x.File)
-            .NotNull().WithMessage("Bildfil krävs.")
-            .Must(file => file.ContentType.StartsWith("image/")).WithMessage("Uppladdad fil måste vara en bild.")
-            .Must(file => file.Size < 1024*1024*10).WithMessage("Uppladdad fil måste vara mindre än 10 MB."); 
+            .Must(file => file is not null && file.ContentType?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) == true)
+            .WithMessage("Uppladdad fil måste vara en bild.")
+            .Must(file => file is not null && file.Length < 1024*1024*10).WithMessage("Uppladdad fil måste vara mindre än 10 MB.")
+            .When(x => x.File is not null);
 
         RuleFor(x => x)
             .Must(StorageHasAvailableSpace)
             .WithMessage("Det finns inte tillräckligt med lagringsutrymme för att ladda upp bilden.")
-            .WithName("InsufficientStorageSpace");    
+            .WithName("InsufficientStorageSpace")
+            .When(x => x.File is not null);
         
         RuleForEach(x => x.PresetsToGenerate)
-            .Must(preset =>
-                !string.IsNullOrWhiteSpace(preset) &&
-                Enum.TryParse<ImagePresetType>(preset, true, out var parsed) &&
-                Enum.IsDefined(parsed))
+            .Must(IsValidPreset)
             .WithMessage("En eller flera av de valda bildmallarna är felaktiga.");
         
         RuleFor(x => x)
             .Must(HasValidFileTypeForImageType)
             .WithMessage("Endast SVG bilder är tillåtna för ikoner, och SVG bilder är inte tillåtna för andra bildmallar.")
-            .WithName("WrongFileTypeForImagePreset");
+            .WithName("WrongFileTypeForImagePreset")
+            .When(x => x.File is not null);
         
         RuleFor(x => x)
             .Must(AllowedFileTypes)
             .WithMessage("Endast JPEG, PNG och SVG är tillåtna filtyper.")
-            .WithName("InvalidFileType");
+            .WithName("InvalidFileType")
+            .When(x => x.File is not null);
+    }
+
+    private static bool IsValidImageId(string? imageId)
+    {
+        if (imageId is null)
+            return true;
+
+        if (string.IsNullOrWhiteSpace(imageId))
+            return false;
+
+        if (!Guid.TryParse(imageId, out Guid result))
+            return false;
+
+        if (result == Guid.Empty)
+            return false;
+
+        return true;
     }
 
     private static bool HasValidFileTypeForImageType(UploadImageRequest request)
     {
+        if (request.File is null || request.PresetsToGenerate is null)
+            return true;
+
+        string extension = Path.GetExtension(request.File.FileName).ToLowerInvariant();
+        string contentType = request.File.ContentType.ToLowerInvariant();
+        bool isSvg = extension == ".svg" || contentType == "image/svg+xml";
+
+        if (request.PresetsToGenerate.Length == 0)
+            return !isSvg && contentType.StartsWith("image/");
+
         bool hasValidFileType = false;
 
         foreach (string preset in request.PresetsToGenerate)
         {
             if (!Enum.TryParse(preset, true, out ImagePresetType presetType))
                 return false;
-        
-            string extension = Path.GetExtension(request.File.Name).ToLowerInvariant();
-            string contentType = request.File.ContentType.ToLowerInvariant();
-
-            bool isSvg = extension == ".svg" || contentType == "image/svg+xml";
 
             if (presetType == ImagePresetType.Icon)
                 return isSvg;
@@ -71,26 +108,62 @@ public class UploadImageRequestValidator : Validator<UploadImageRequest>
         return hasValidFileType;
     }
 
-    private static bool AllowedFileTypes(UploadImageRequest request)
+    private static bool IconMustBeRequestedAlone(string[] presets)
     {
-        string[] allowedTypes = ["image/jpeg", "image/png", "image/svg+xml"];
-        return allowedTypes.Contains(request.File.ContentType.ToLowerInvariant());
+        bool containsIcon = presets.Any(preset =>
+            Enum.TryParse(preset, true, out ImagePresetType presetType) &&
+            presetType == ImagePresetType.Icon);
+
+        return !containsIcon || presets.Length == 1;
     }
 
-    private static bool StorageHasAvailableSpace(UploadImageRequest request)
+    private static bool IsValidPreset(string? preset) =>
+        !string.IsNullOrWhiteSpace(preset) &&
+        Enum.TryParse(preset, true, out ImagePresetType parsed) &&
+        Enum.IsDefined(parsed);
+
+    private static bool AllowedFileTypes(UploadImageRequest request)
     {
+        if (request.File is null)
+            return true;
+
+        string[] allowedTypes = ["image/jpeg", "image/png", "image/svg+xml"];
+        return allowedTypes.Contains(request.File.ContentType?.ToLowerInvariant());
+    }
+
+    private bool StorageHasAvailableSpace(UploadImageRequest request)
+    {
+        if (request.File is null)
+            return true;
+
+        DriveInfo? storageDrive = null;
+        int longestMatchingMount = -1;
+
         foreach (var d in DriveInfo.GetDrives())
         {
-            if (d.IsReady)
+            string mountPath = Path.GetFullPath(d.Name);
+            if (IsSameOrChildPath(_uploadDirectory, mountPath) && mountPath.Length > longestMatchingMount)
             {
-                long availableSpace = d.AvailableFreeSpace;
-                long totalSpace = d.TotalSize;
-                long fileSize = request.File.Size;
-
-                if (availableSpace < fileSize && availableSpace < totalSpace * 0.1) // Less than 10% free space
-                    return false;
+                storageDrive = d;
+                longestMatchingMount = mountPath.Length;
             }
         }
-        return true;
+
+        if (storageDrive is null)
+            throw new InvalidOperationException($"Could not find the filesystem containing the upload directory '{_uploadDirectory}'.");
+
+        if (!storageDrive.IsReady)
+            throw new InvalidOperationException($"The filesystem containing the upload directory '{_uploadDirectory}' is not ready.");
+
+        return storageDrive.AvailableFreeSpace >= request.File.Length;
+    }
+
+    private static bool IsSameOrChildPath(string path, string parentPath)
+    {
+        string relativePath = Path.GetRelativePath(parentPath, path);
+        return relativePath == "." ||
+               (!Path.IsPathRooted(relativePath) &&
+                relativePath != ".." &&
+                !relativePath.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
     }
 }

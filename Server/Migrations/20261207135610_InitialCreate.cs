@@ -125,9 +125,9 @@ namespace Server.Migrations
                 });
 
             migrationBuilder.CreateIndex(
-                name: "IX_ImageVariants_OriginalImageId_Purpose_Format",
+                name: "IX_ImageVariants_OriginalImageId_Type_Purpose_Format",
                 table: "ImageVariants",
-                columns: new[] { "OriginalImageId", "Purpose", "Format" },
+                columns: new[] { "OriginalImageId", "Type", "Purpose", "Format" },
                 unique: true);
 
             migrationBuilder.CreateIndex(

@@ -15,6 +15,7 @@
 .secrets/
 
 js/
+images/
 
 # User-specific files (MonoDevelop/Xamarin Studio)
 *.userprefs

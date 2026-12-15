@@ -26,6 +26,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 using System.Security.Claims;
 using Server.Services;
 using Microsoft.AspNetCore.Authentication;
+using Server.API.Routes.Internal.Image.Upload;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
@@ -82,6 +83,11 @@ builder.Services.AddScoped<PageListGetData>();
 builder.Services.AddScoped<PagePublishData>();
 builder.Services.AddScoped<PageRedactData>();
 builder.Services.AddScoped<PageRemoveData>();
+builder.Services.AddScoped<ImageUploadData>();
+
+// Other services:
+builder.Services.AddScoped<ImageProcessingService>();
+builder.Services.AddScoped<ImageStorageService>();
 
 // Validator services:
 builder.Services.AddScoped<IValidator<UserModel>, UserModelValidator>();

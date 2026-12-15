@@ -5,7 +5,7 @@ using Server.Enums;
 
 namespace Server.API.Entities;
 
-[Index(nameof(OriginalImageId), nameof(Purpose), nameof(Format), IsUnique = true)]
+[Index(nameof(OriginalImageId), nameof(Type), nameof(Purpose), nameof(Format), IsUnique = true)]
 public sealed class ImageVariantEntity
 {
     public Guid Id { get; set; }

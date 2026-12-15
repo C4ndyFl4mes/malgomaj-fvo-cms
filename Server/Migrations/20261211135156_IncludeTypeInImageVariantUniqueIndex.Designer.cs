@@ -12,8 +12,8 @@ using Server.API.Data;
 namespace Server.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261201113307_InitialCreate")]
-    partial class InitialCreate
+    [Migration("20261211135156_IncludeTypeInImageVariantUniqueIndex")]
+    partial class IncludeTypeInImageVariantUniqueIndex
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -98,7 +98,7 @@ namespace Server.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("OriginalImageId", "Purpose", "Format")
+                    b.HasIndex("OriginalImageId", "Type", "Purpose", "Format")
                         .IsUnique();
 
                     b.ToTable("ImageVariants");

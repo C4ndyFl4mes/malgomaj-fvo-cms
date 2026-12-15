@@ -95,7 +95,7 @@ namespace Server.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("OriginalImageId", "Purpose", "Format")
+                    b.HasIndex("OriginalImageId", "Type", "Purpose", "Format")
                         .IsUnique();
 
                     b.ToTable("ImageVariants");
