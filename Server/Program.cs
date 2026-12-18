@@ -27,6 +27,9 @@ using System.Security.Claims;
 using Server.Services;
 using Microsoft.AspNetCore.Authentication;
 using Server.API.Routes.Internal.Image.Upload;
+using Server.API.Routes.Internal.Image.Remove;
+using Server.API.Routes.Internal.Image.ListFiles;
+using Server.API.Routes.Internal.Image.InspectFile;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
@@ -84,6 +87,9 @@ builder.Services.AddScoped<PagePublishData>();
 builder.Services.AddScoped<PageRedactData>();
 builder.Services.AddScoped<PageRemoveData>();
 builder.Services.AddScoped<ImageUploadData>();
+builder.Services.AddScoped<ImageRemoveData>();
+builder.Services.AddScoped<ListImageFilesData>();
+builder.Services.AddScoped<InspectImageFileData>();
 
 // Other services:
 builder.Services.AddScoped<ImageProcessingService>();

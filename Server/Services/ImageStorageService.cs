@@ -374,7 +374,42 @@ public class ImageStorageService(AppDbContext ctx, IWebHostEnvironment env)
 
     public async Task DeleteOriginalImageAsync(Guid imageId, CancellationToken ct)
     {
+        ImageOriginalEntity? imageOriginal = await ctx.ImageOriginals.Include(i => i.Variants).FirstOrDefaultAsync(i => i.Id == imageId, ct);
 
+        string imageDirectory = Path.Combine(_rootPath, "images", imageId.ToString("N"));
+        if (!Directory.Exists(imageDirectory) || imageOriginal is null)
+            throw new NotFoundException("Kunde inte hitta bilden i databasen eller i filsystemet.");
+
+        string originalFilePath = Path.Combine(imageDirectory, "original.jpg");
+        string iconFilePath = Path.Combine(imageDirectory, "icon.svg");
+        List<ImageVariantEntity> imageVariants = imageOriginal.Variants.ToList();
+
+        if (File.Exists(originalFilePath))
+        {
+            bool hasOtherVariants = false;
+            for (int i = 0; i < imageVariants.Count; i++)
+            {
+                if (imageVariants[i].Type != ImagePresetType.Thumbnail)
+                    hasOtherVariants = true;
+            }
+
+            if (Directory.GetDirectories(imageDirectory).Length > 1 || hasOtherVariants)
+                throw new BadRequestException("Kan inte radera original bilden på grund av att det finns varianter kvar.");
+            
+            Directory.Delete(imageDirectory);
+            ctx.Remove(imageOriginal);
+            await ctx.SaveChangesAsync(ct);
+        }
+        
+        if (File.Exists(iconFilePath))
+        {
+            if (imageVariants.Count == 1)
+            {
+                Directory.Delete(imageDirectory);
+                ctx.Remove(imageOriginal);
+                await ctx.SaveChangesAsync(ct);
+            }
+        }
     }
 
     public Task<bool> CheckConsistencyAsync(Guid imageId, List<ImagePresetModel> presetConfigs, ImageStorageLocation location, CancellationToken ct)

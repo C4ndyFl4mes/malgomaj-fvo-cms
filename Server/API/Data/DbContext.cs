@@ -15,6 +15,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<ImageOriginalEntity>()
+            .HasMany(image => image.Variants)
+            .WithOne(variant => variant.OriginalImage)
+            .HasForeignKey(variant => variant.OriginalImageId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<ImageOriginalEntity>()
             .Property(image => image.Format)
             .HasConversion<string>()
             .HasMaxLength(16);

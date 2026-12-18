@@ -2,7 +2,7 @@ using FastEndpoints;
 
 namespace Server.API.Routes.Internal.Image.Upload;
 
-public class UploadIamgeEndpont(ImageUploadData data) : Endpoint<UploadImageRequest, UploadImageResponse>
+public class UploadIamgeEndpont(ImageUploadData data) : Endpoint<UploadImageRequest, ImageMessageResponse>
 {
     public override void Configure()
     {
@@ -11,7 +11,7 @@ public class UploadIamgeEndpont(ImageUploadData data) : Endpoint<UploadImageRequ
         Policies("InternalUsers");
     }
 
-    public override async Task<UploadImageResponse> ExecuteAsync(UploadImageRequest request, CancellationToken ct)
+    public override async Task<ImageMessageResponse> ExecuteAsync(UploadImageRequest request, CancellationToken ct)
     {
         await data.UploadImageAsync(HttpContext.User, request, ct);
 

@@ -141,10 +141,11 @@ public static class ImageConsistencyChecker
     {
         if (containsIcon)
         {
+            ImagePresetModel iconPreset = effectivePresets.Single();
             return new Dictionary<VariantKey, ExpectedVariant>
             {
                 [new(ImagePresetType.Icon, ImageVariantPurpose.Default, ImageFormatType.Svg)] =
-                    new(0, 0, "icon.svg")
+                    new(iconPreset.Width, iconPreset.Height, "icon.svg")
             };
         }
 
