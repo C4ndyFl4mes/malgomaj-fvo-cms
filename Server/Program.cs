@@ -30,6 +30,7 @@ using Server.API.Routes.Internal.Image.Upload;
 using Server.API.Routes.Internal.Image.Remove;
 using Server.API.Routes.Internal.Image.ListFiles;
 using Server.API.Routes.Internal.Image.InspectFile;
+using Microsoft.Extensions.FileProviders;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
@@ -218,7 +219,33 @@ app.UseHttpsRedirection();
 
 app.UseAntiforgery();
 
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/images/temp", StringComparison.OrdinalIgnoreCase))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
+
+    // Add Content Security Policy headers for SVG files to mitigate potential XSS attacks.
+    if (context.Request.Path.StartsWithSegments("/images", StringComparison.OrdinalIgnoreCase) &&
+        context.Request.Path.Value?.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) == true)
+    {
+        context.Response.Headers.ContentSecurityPolicy =
+            "sandbox; default-src 'none'; script-src 'none'; object-src 'none'; base-uri 'none'; style-src 'unsafe-inline'; img-src data:";
+        context.Response.Headers.XContentTypeOptions = "nosniff";
+    }
+
+    await next();
+});
+
 app.MapStaticAssets();
+PhysicalFileProvider runtimeFileProvider = new(builder.Environment.WebRootPath);
+app.Lifetime.ApplicationStopped.Register(runtimeFileProvider.Dispose);
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = runtimeFileProvider
+});
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

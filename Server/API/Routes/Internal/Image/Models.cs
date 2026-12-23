@@ -32,6 +32,7 @@ public record FileItemModel
     public required string FileName { get; set; }
     public required string FileSizesOfVariantsTotal { get; set; }
     public required DateTime UploadedAt { get; set; }
+    public required bool IsIcon { get; set; }
 }
 
 public record Pagination
@@ -48,6 +49,7 @@ public record InspectFileModel
     public required Guid ImageId { get; set; }
     public required string FileName { get; set; }
     public required string Alt { get; set; }
+    public required bool IsIcon { get; set; }
     public required string OriginalFileSize { get; set; }
     public required Dictionary<ImagePresetType, string> ImagePresetsAndTheirFileSizes { get; set; }
     public required DateTime UploadedAt { get; set; }

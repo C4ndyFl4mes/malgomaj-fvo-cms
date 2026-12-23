@@ -3,10 +3,15 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Server.API.Data;
 using Server.API.Exceptions;
+using Server.Enums;
+using Server.Utils;
 
 namespace Server.API.Routes.Internal.Image.ListFiles;
 
-public class ListImageFilesData(AppDbContext ctx, IAuthorizationService authorization, IWebHostEnvironment env)
+public class ListImageFilesData(
+    AppDbContext ctx,
+    IAuthorizationService authorization,
+    IWebHostEnvironment env)
 {
     public async Task<ListFilesResponse> ListFilesAsync(ClaimsPrincipal user, int pageNumber, CancellationToken ct)
     {
@@ -14,24 +19,37 @@ public class ListImageFilesData(AppDbContext ctx, IAuthorizationService authoriz
         if (!result.Succeeded)
             throw new UnauthorizedException("Du har inte tillgång till denna operation.");
         
-        List<FileItemModel> files = await ctx.ImageOriginals
+        var filesWithSizes = await ctx.ImageOriginals
             .AsNoTracking()
-            .Include(i => i.Variants)
             .OrderByDescending(i => i.UploadedAt)
             .Skip((pageNumber - 1) * 20)
             .Take(20)
-            .Select(i => new FileItemModel
+            .Select(i => new
             {
                 ImageId = i.Id,
                 FileName = i.FileName,
                 UploadedAt = i.UploadedAt,
-                FileSizesOfVariantsTotal = i.Variants.Sum(v => v.SizeBytes).ToString("N0")
+                VariantSizesTotal = i.Variants.Sum(v => v.SizeBytes),
+                IsIcon = i.Variants.Any(v => v.Type == ImagePresetType.Icon)
             })
             .ToListAsync(ct);
+
+        List<FileItemModel> files = filesWithSizes
+            .Select(file => new FileItemModel
+            {
+                ImageId = file.ImageId,
+                FileName = file.FileName,
+                UploadedAt = file.UploadedAt,
+                FileSizesOfVariantsTotal = FileSizeFormatter.ToKilobytes(file.VariantSizesTotal),
+                IsIcon = file.IsIcon
+            })
+            .ToList();
 
         int totalItems = await ctx.ImageOriginals.CountAsync(ct);
         int totalPages = (int)Math.Ceiling(totalItems / 20.0);
         bool hasNextPage = pageNumber < totalPages;
+        long totalOriginalSize = await ctx.ImageOriginals.SumAsync(i => i.SizeBytes, ct);
+        long totalVariantSize = await ctx.ImageOriginals.SumAsync(i => i.Variants.Sum(v => v.SizeBytes), ct);
 
         return new ListFilesResponse
         {
@@ -44,8 +62,8 @@ public class ListImageFilesData(AppDbContext ctx, IAuthorizationService authoriz
                 TotalPages = totalPages,
                 HasNextPage = hasNextPage
             },
-            TotalFileSizeOfOriginalImagesOnDisk = (await ctx.ImageOriginals.SumAsync(i => i.SizeBytes, ct)).ToString(),
-            TotalFileSizeOfVariantsOnDisk = (await ctx.ImageOriginals.SumAsync(i => i.Variants.Sum(v => v.SizeBytes), ct)).ToString(),
+            TotalFileSizeOfOriginalImagesOnDisk = FileSizeFormatter.ToKilobytes(totalOriginalSize),
+            TotalFileSizeOfVariantsOnDisk = FileSizeFormatter.ToKilobytes(totalVariantSize),
             AvailableDiskSpace = GetAvailableDiskSpace()
         };
     }
@@ -72,7 +90,7 @@ public class ListImageFilesData(AppDbContext ctx, IAuthorizationService authoriz
         if (!storageDrive.IsReady)
             throw new InvalidOperationException($"The filesystem containing the upload directory '{directoryToCheck}' is not ready.");
 
-        return storageDrive.AvailableFreeSpace.ToString("N0");
+        return FileSizeFormatter.ToKilobytes(storageDrive.AvailableFreeSpace);
     }
 
     private static bool IsSameOrChildPath(string path, string parentPath)

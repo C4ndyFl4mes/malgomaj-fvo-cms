@@ -5,10 +5,13 @@ using Server.API.Data;
 using Server.API.Entities;
 using Server.API.Exceptions;
 using Server.Enums;
+using Server.Utils;
 
 namespace Server.API.Routes.Internal.Image.InspectFile;
 
-public class InspectImageFileData(AppDbContext ctx, IAuthorizationService authorization)
+public class InspectImageFileData(
+    AppDbContext ctx,
+    IAuthorizationService authorization)
 {
     public async Task<InspectFileModel> InspectFileAsync(ClaimsPrincipal user, Guid imageId, CancellationToken ct)
     {
@@ -26,7 +29,7 @@ public class InspectImageFileData(AppDbContext ctx, IAuthorizationService author
             .GroupBy(v => v.Type)
             .ToDictionary(
                 g => g.Key,
-                g => g.Sum(v => v.SizeBytes).ToString("N0")
+                g => FileSizeFormatter.ToKilobytes(g.Sum(v => v.SizeBytes))
             );
         
         return new()
@@ -34,8 +37,9 @@ public class InspectImageFileData(AppDbContext ctx, IAuthorizationService author
             ImageId = imageOriginal.Id,
             FileName = imageOriginal.FileName,
             Alt = imageOriginal.Alt,
+            IsIcon = imageOriginal.Variants.Any(v => v.Type == ImagePresetType.Icon),
             UploadedAt = imageOriginal.UploadedAt,
-            OriginalFileSize = imageOriginal.SizeBytes.ToString("N0"),
+            OriginalFileSize = FileSizeFormatter.ToKilobytes(imageOriginal.SizeBytes),
             ImagePresetsAndTheirFileSizes = imagePresetsAndTheirTotalFileSizes
         };
     }

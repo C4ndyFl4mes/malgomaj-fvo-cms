@@ -1,0 +1,186 @@
+@namespace Server.UI.Components.OriginalImageInspect
+@using Server.Enums
+@inherits OriginalImageInspectBase
+
+<section class="rounded-2xl border-t-2 border-slate-50 bg-white p-4 shadow-lg">
+    <header class="mb-4 flex items-center justify-between gap-3">
+        <h2 class="min-w-0 truncate text-2xl">Bildinformation</h2>
+        <button type="button"
+                class="rounded-md bg-slate-100 px-3 py-2 hover:brightness-95"
+                aria-label="Stäng bildinformation"
+                @onclick="OnClose">
+            Stäng
+        </button>
+    </header>
+
+    @if (ErrorMessage is not null)
+    {
+        <p class="error mb-4" role="alert">@ErrorMessage</p>
+    }
+
+    @if (IsLoading && Image is null)
+    {
+        <p class="p-6 text-center text-slate-600" role="status">Laddar bild...</p>
+    }
+    else if (Image is not null)
+    {
+        <div class="mb-5 flex flex-col items-start gap-4">
+            @if (IsIconImage)
+            {
+                <img src="@($"/images/{Image.ImageId:N}/icon.svg")"
+                     alt="@Image.Alt"
+                     width="128"
+                     height="128"
+                     class="max-h-40 max-w-full rounded-lg bg-slate-50 object-contain" />
+            }
+            else
+            {
+                <img src="@($"/images/{Image.ImageId:N}/Thumbnail/Large.webp")"
+                     alt="@Image.Alt"
+                     width="640"
+                     height="360"
+                     class="max-h-56 max-w-full rounded-lg object-contain" />
+            }
+            <table class="w-full border-collapse text-sm">
+                <tbody class="divide-y divide-slate-200">
+                    <tr>
+                        <th scope="row" class="w-36 py-2 pr-3 text-left align-top font-semibold">Filnamn</th>
+                        <td class="break-all py-2">
+                            @if (IsEditingMetadata)
+                            {
+                                <input type="text"
+                                       class="w-full rounded border border-slate-300 px-2 py-1"
+                                       maxlength="128"
+                                       required
+                                       disabled="@IsSaving"
+                                       @bind="EditableFileName" />
+                            }
+                            else
+                            {
+                                @Image.FileName
+                            }
+                        </td>
+                    </tr>
+                    <tr>
+                        <th scope="row" class="w-36 py-2 pr-3 text-left align-top font-semibold">Alt-text</th>
+                        <td class="wrap-break-word py-2">
+                            @if (IsEditingMetadata)
+                            {
+                                <input type="text"
+                                       class="w-full rounded border border-slate-300 px-2 py-1"
+                                       maxlength="200"
+                                       required
+                                       disabled="@IsSaving"
+                                       @bind="EditableAlt" />
+                            }
+                            else
+                            {
+                                @Image.Alt
+                            }
+                        </td>
+                    </tr>
+                    <tr>
+                        <th scope="row" class="w-36 py-2 pr-3 text-left align-top font-semibold">Originalstorlek</th>
+                        <td class="py-2">@Image.OriginalFileSize kB</td>
+                    </tr>
+                    <tr>
+                        <th scope="row" class="w-36 py-2 pr-3 text-left align-top font-semibold">Uppladdad</th>
+                        <td class="py-2">@Image.UploadedAt.ToLocalTime().ToString("yyyy-MM-dd H:mm")</td>
+                    </tr>
+                </tbody>
+            </table>
+            <div class="flex flex-wrap gap-2">
+                @if (IsEditingMetadata)
+                {
+                    <button type="button"
+                            class="rounded-md bg-slate-100 px-4 py-2 hover:brightness-95 disabled:opacity-50"
+                            disabled="@IsSaving"
+                            @onclick="CancelMetadataEditing">
+                        Avbryt metadataändringar
+                    </button>
+                }
+                else
+                {
+                    <button type="button"
+                            class="rounded-md bg-slate-100 px-4 py-2 hover:brightness-95 disabled:opacity-50"
+                            disabled="@IsSaving"
+                            @onclick="StartMetadataEditing">
+                        Redigera namn och alt-text
+                    </button>
+                }
+            </div>
+        </div>
+
+        <h3 class="mb-2 text-xl">Bildmallar</h3>
+        @if (IsIconImage)
+        {
+            <p class="mb-3 text-sm text-slate-600">
+                Ikonbilden har en SVG-mall. Den kan inte ändras till rastermallar utan att ladda upp en ny bild.
+            </p>
+            <label class="mb-4 flex items-center gap-2 rounded-lg bg-slate-50 p-3 text-slate-600">
+                <input type="checkbox" checked disabled />
+                <span>Ikon · @Image.ImagePresetsAndTheirFileSizes[ImagePresetType.Icon] kB</span>
+            </label>
+        }
+        else
+        {
+            <p class="mb-3 text-sm text-slate-600">
+                Miniatyrbilden används internt och skapas alltid automatiskt.
+            </p>
+            <ul class="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                @foreach (ImagePresetType preset in RasterPresets)
+                {
+                    <li>
+                        <label class="flex items-center gap-2 rounded-lg bg-slate-50 p-3">
+                            <input type="checkbox"
+                                   checked="@SelectedPresets.Contains(preset)"
+                                   disabled="@IsSaving"
+                                   @onchange="args => SetPresetAsync(preset, args)" />
+                            <span>@PresetName(preset)</span>
+                            @if (Image.ImagePresetsAndTheirFileSizes.TryGetValue(preset, out string? fileSize))
+                            {
+                                <span class="ml-auto text-sm text-slate-600">@fileSize kB</span>
+                            }
+                        </label>
+                    </li>
+                }
+                <li>
+                    <label class="flex items-center gap-2 rounded-lg bg-slate-50 p-3 text-slate-500">
+                        <input type="checkbox" disabled />
+                        <span>Ikon (kräver SVG-uppladdning)</span>
+                    </label>
+                </li>
+                <li>
+                    <label class="flex items-center gap-2 rounded-lg bg-slate-50 p-3 text-slate-500">
+                        <input type="checkbox" checked disabled />
+                        <span>Miniatyr (intern)</span>
+                        @if (Image.ImagePresetsAndTheirFileSizes.TryGetValue(ImagePresetType.Thumbnail, out string? thumbnailSize))
+                        {
+                            <span class="ml-auto text-sm">@thumbnailSize kB</span>
+                        }
+                    </label>
+                </li>
+            </ul>
+            @if (SelectedPresets.Count == 0)
+            {
+                <p class="mb-3 text-sm text-amber-700">Välj minst en bildmall.</p>
+            }
+        }
+        <button type="button"
+                class="rounded-md bg-blue-600 px-4 py-2 text-white hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled="@(!CanSave)"
+                @onclick="SaveChangesAsync">
+            @(IsSaving ? "Sparar..." : "Spara ändringar")
+        </button>
+        @if (IsLoading || IsSaving)
+        {
+            <p class="mt-3 text-sm text-slate-600" role="status">
+                @(IsSaving ? "Sparar bildändringar..." : "Uppdaterar bildinformation...")
+            </p>
+        }
+        @if (SuccessMessage is not null)
+        {
+            <p class="success mt-3" role="status">@SuccessMessage</p>
+        }
+    }
+</section>
